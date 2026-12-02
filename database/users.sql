@@ -1,0 +1,10 @@
+USE fraud_db;
+
+ALTER TABLE users
+ADD COLUMN username VARCHAR(50) UNIQUE,
+ADD COLUMN name VARCHAR(100),
+ADD COLUMN phone VARCHAR(15),
+ADD COLUMN ip_address VARCHAR(45),
+ADD COLUMN browser_details VARCHAR(255),
+ADD COLUMN last_login DATETIME;
+

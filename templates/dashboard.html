@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Fraud Detection System</title>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body class="dashboard-body">
+
+    <header>
+        <div class="logo-container">
+            <h1>Fraud Detection System</h1>
+        </div>
+        <nav>
+            <a href="/check_risk">Check Risk</a>
+            <a href="/logout">Logout</a>
+        </nav>
+    </header>
+
+    <div class="containerForMain">
+
+        <div class="dashboard-header">
+            <h2>Dashboard Overview</h2>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <h3>Total Transactions</h3>
+                <div class="value">{{ total }}</div>
+            </div>
+            <div class="stat-card stat-danger">
+                <h3>Fraud Predictions</h3>
+                <div class="value stat-danger-text">{{ fraud }}</div>
+            </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="filter-bar">
+            <h3>Filters</h3>
+            <form method="get" action="/dashboard">
+                <div class="filter-group">
+                    <label>Min Amount</label>
+                    <input type="number" name="min_amount" value="{{ request.args.get('min_amount', '') }}">
+                </div>
+                <div class="filter-group">
+                    <label>User Risk Score</label>
+                    <input type="number" name="risk_score" placeholder="e.g. 50"
+                        value="{{ request.args.get('risk_score', '') }}">
+                </div>
+                <div class="filter-group checkbox-group">
+                    <label>Fraud Only</label>
+                    <input type="checkbox" name="fraud_only" value="1" {% if request.args.get('fraud_only') %}checked{%
+                        endif %}>
+                </div>
+                <div class="filter-actions">
+                    <button type="submit" class="btn-primary">Apply Filters</button>
+                    <a href="/dashboard" class="btn btn-secondary">Reset</a>
+                </div>
+            </form>
+        </div>
+
+        <!-- Charts -->
+        <div class="content-grid">
+            <!-- Pie Chart -->
+            <div class="chart-container">
+                <h3>Fraud vs Non-Fraud</h3>
+                <canvas id="fraudPie"></canvas>
+            </div>
+
+            <!-- Bar Chart -->
+            <div class="chart-container">
+                <h3>Fraud by Transaction Type</h3>
+                <canvas id="fraudBar"></canvas>
+            </div>
+        </div>
+
+        <div class="content-grid single-column">
+            <!-- Risk Assessment Bar Chart -->
+            <div class="chart-container">
+                <div class="chart-header">
+                    <h3>Risk Assessment</h3>
+                    <div class="toggle-group">
+                        <button type="button" class="btn btn-sm btn-active" onclick="toggleRiskChart('top10')"
+                            id="btn-top10">Top 10 Risky Users</button>
+                        <button type="button" class="btn btn-sm btn-inactive" onclick="toggleRiskChart('distribution')"
+                            id="btn-dist">Distribution</button>
+                    </div>
+                </div>
+                <canvas id="riskBar"></canvas>
+            </div>
+        </div>
+
+        <!-- Recent Alerts Table -->
+        <h3>Recent Alerts</h3>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Transaction ID</th>
+                        <th>Amount</th>
+                        <th>Fraud Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in alerts %}
+                    <tr class="{{ 'fraud-alert' if row.predicted_fraud == 1 else '' }}">
+                        <td>{{ row.transaction_id }}</td>
+                        <td>${{ row.amount }}</td>
+                        <td>{{ "Detected" if row.predicted_fraud == 1 else "Safe" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+
+    <!-- Hidden Data Configuration -->
+    <div id="dashboard-data" data-fraud-pie-counts="{{ [fraud, non_fraud] | tojson | forceescape }}"
+        data-fraud-bar-labels="{{ labels | tojson | forceescape }}"
+        data-fraud-bar-values="{{ values | tojson | forceescape }}"
+        data-risk-users-labels="{{ risk_users_labels | tojson | forceescape }}"
+        data-risk-users-values="{{ risk_users_values | tojson | forceescape }}"
+        data-risk-bucket-labels="{{ risk_bucket_labels | tojson | forceescape }}"
+        data-risk-bucket-values="{{ risk_bucket_values | tojson | forceescape }}" style="display: none;"></div>
+
+    <!-- ================= JAVASCRIPT ================= -->
+    <script>
+        // Load Data from Hidden Element to appease Linters
+        const dataEl = document.getElementById('dashboard-data');
+        const pieCounts = JSON.parse(dataEl.dataset.fraudPieCounts);
+        const barLabels = JSON.parse(dataEl.dataset.fraudBarLabels);
+        const barValues = JSON.parse(dataEl.dataset.fraudBarValues);
+        const riskUsersLabels = JSON.parse(dataEl.dataset.riskUsersLabels);
+        const riskUsersValues = JSON.parse(dataEl.dataset.riskUsersValues);
+        const riskBucketLabels = JSON.parse(dataEl.dataset.riskBucketLabels);
+        const riskBucketValues = JSON.parse(dataEl.dataset.riskBucketValues);
+
+        // Common Options for consistent styling
+        Chart.defaults.font.family = "'Inter', system-ui, -apple-system, sans-serif";
+        Chart.defaults.color = "#94A3B8";
+
+        // -------- PIE CHART --------
+        new Chart(document.getElementById("fraudPie"), {
+            type: "pie",
+            data: {
+                labels: ["Fraud", "Non-Fraud"],
+                datasets: [{
+                    data: pieCounts,
+                    backgroundColor: ["#EF4444", "#10B981"], // Red for fraud, Green for safe
+                    borderWidth: 0,
+                    hoverOffset: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: {
+                        position: 'bottom'
+                    }
+                }
+            }
+        });
+
+        // -------- BAR CHART --------
+        new Chart(document.getElementById("fraudBar"), {
+            type: "bar",
+            data: {
+                labels: barLabels,
+                datasets: [{
+                    label: "Fraud Count",
+                    data: barValues,
+                    backgroundColor: "#3B82F6",
+                    borderRadius: 6,
+                    borderSkipped: false
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        grid: {
+                            color: "rgba(255, 255, 255, 0.05)"
+                        }
+                    },
+                    x: {
+                        grid: {
+                            display: false
+                        }
+                    }
+                }
+            }
+        });
+
+        // -------- RISK BAR CHART --------
+        const riskChartCtx = document.getElementById("riskBar");
+        let currentMode = 'top10';
+
+        const riskChart = new Chart(riskChartCtx, {
+            type: "bar",
+            data: {
+                labels: riskUsersLabels,
+                datasets: [{
+                    label: "Risk Score",
+                    data: riskUsersValues,
+                    backgroundColor: riskUsersValues.map(score => score >= 70 ? "#EF4444" : "#3B82F6"),
+                    borderRadius: 6,
+                    borderSkipped: false
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        title: { display: true, text: 'Risk Score (0-100)' }
+                    }
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function (context) {
+                                return `Risk Score: ${context.raw}`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        // Toggle Function
+        function toggleRiskChart(mode) {
+            currentMode = mode;
+            const btnTop10 = document.getElementById('btn-top10');
+            const btnDist = document.getElementById('btn-dist');
+
+            if (mode === 'top10') {
+                // Update Data
+                riskChart.data.labels = riskUsersLabels;
+                riskChart.data.datasets[0].data = riskUsersValues;
+                riskChart.data.datasets[0].label = "Risk Score";
+                riskChart.data.datasets[0].backgroundColor = riskUsersValues.map(score => score >= 70 ? "#EF4444" : "#3B82F6");
+
+                // Update UI
+                riskChart.options.scales.y.title.text = 'Risk Score (0-100)';
+                btnTop10.classList.add('btn-active');
+                btnTop10.classList.remove('btn-inactive');
+                btnDist.classList.add('btn-inactive');
+                btnDist.classList.remove('btn-active');
+            } else {
+                // Update Data
+                riskChart.data.labels = riskBucketLabels;
+                riskChart.data.datasets[0].data = riskBucketValues;
+                riskChart.data.datasets[0].label = "User Count";
+                riskChart.data.datasets[0].backgroundColor = "#10B981"; // Green for distribution
+
+                // Update UI
+                riskChart.options.scales.y.title.text = 'Number of Users';
+                btnTop10.classList.add('btn-inactive');
+                btnTop10.classList.remove('btn-active');
+                btnDist.classList.add('btn-active');
+                btnDist.classList.remove('btn-inactive');
+            }
+            riskChart.update();
+        }
+    </script>
+</body>
+
+</html>

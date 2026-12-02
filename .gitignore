@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+.vscode/
+Include/
+Lib/
+Scripts/
+pyvenv.cfg
+__pycache__/
+*.py[cod]
+data/raw/transactions.csv

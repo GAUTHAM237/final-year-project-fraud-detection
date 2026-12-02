@@ -1,0 +1,17 @@
+blinker==1.9.0
+colorama==0.4.6
+et_xmlfile==2.0.0
+greenlet==3.3.0
+itsdangerous==2.2.0
+joblib==1.5.3
+MarkupSafe==3.0.3
+mysql-connector-python==9.5.0
+numpy==2.4.0
+pytz==2025.2
+scipy==1.16.3
+six==1.17.0
+SQLAlchemy==2.0.45
+threadpoolctl==3.6.0
+typing_extensions==4.15.0
+tzdata==2025.3
+Werkzeug==3.1.5
